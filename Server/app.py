@@ -111,6 +111,20 @@ def require_login():
     return None
 
 
+@app.after_request
+def add_security_headers(response):
+    # This API only ever sends JSON, so browsers are told to treat every response as data:
+    # no sniffing it into something else, no framing it, no running scripts from it, and no
+    # caching of personal information. HSTS makes browsers refuse plain-http for a year.
+    response.headers['Strict-Transport-Security'] = 'max-age=31536000; includeSubDomains'
+    response.headers['X-Content-Type-Options'] = 'nosniff'
+    response.headers['X-Frame-Options'] = 'DENY'
+    response.headers['Referrer-Policy'] = 'no-referrer'
+    response.headers['Content-Security-Policy'] = "default-src 'none'; frame-ancestors 'none'"
+    response.headers['Cache-Control'] = 'no-store'
+    return response
+
+
 def get_owned(model, object_id):
     obj = db.session.get(model, object_id)
     if obj is None or obj.user_id != g.user.id:

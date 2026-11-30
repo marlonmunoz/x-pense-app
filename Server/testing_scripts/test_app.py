@@ -460,5 +460,55 @@ class CorsTests(ApiTestCase):
                 self.assertIsNone(self.allow_header(origin))
 
 
+class SecurityHeaderTests(ApiTestCase):
+    EXPECTED = {
+        'Strict-Transport-Security': 'max-age=31536000; includeSubDomains',
+        'X-Content-Type-Options': 'nosniff',
+        'X-Frame-Options': 'DENY',
+        'Referrer-Policy': 'no-referrer',
+        'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'",
+        'Cache-Control': 'no-store',
+    }
+
+    def assert_has_security_headers(self, response):
+        for name, value in self.EXPECTED.items():
+            self.assertEqual(response.headers.get(name), value, f'{name} on {response.status_code} response')
+
+    def test_every_kind_of_response_carries_the_headers(self):
+        token, _ = self.signup()
+        responses = {
+            'success': self.client.get('/me', headers=self.auth(token)),
+            'refused (401)': self.client.get('/goals'),
+            'unknown address (404)': self.client.get('/nope'),
+            'wrong method (405)': self.client.delete('/login'),
+            'bad input (400)': self.client.post('/register', json={}),
+            'too large (413)': self.client.post('/login', data='x' * 200_000, content_type='application/json'),
+            'preflight': self.client.options('/login', headers={
+                'Origin': 'https://x-penseapp.com', 'Access-Control-Request-Method': 'POST'}),
+        }
+        for name, response in responses.items():
+            with self.subTest(name):
+                self.assert_has_security_headers(response)
+
+
+class DeploymentSafetyTests(unittest.TestCase):
+    """Guards against the mistakes that have actually broken (or could break) a deploy."""
+
+    def test_the_postgres_driver_is_installed(self):
+        # Production uses PostgreSQL. SQLAlchemy 2.1 started asking for the psycopg3 driver, which we
+        # do not install, and the server crashed on startup. No connection is made here.
+        import sqlalchemy
+        engine = sqlalchemy.create_engine('postgresql://user:password@localhost/db')
+        self.assertEqual(engine.dialect.driver, 'psycopg2')
+
+    def test_every_requirement_is_pinned_to_an_exact_version(self):
+        path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'requirements.txt')
+        with open(path) as handle:
+            lines = [line.strip() for line in handle if line.strip() and not line.startswith('#')]
+        self.assertGreater(len(lines), 10)
+        loose = [line for line in lines if '==' not in line]
+        self.assertEqual(loose, [], 'unpinned requirements can silently change on the next deploy')
+
+
 if __name__ == '__main__':
     unittest.main()
