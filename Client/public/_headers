@@ -1,0 +1,7 @@
+/*
+  Strict-Transport-Security: max-age=31536000
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://stackpath.bootstrapcdn.com; font-src 'self' data: https://stackpath.bootstrapcdn.com; img-src 'self' data:; media-src 'self'; connect-src 'self' https://x-pense-app-production.up.railway.app https://api.coingecko.com https://api.coinbase.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'
