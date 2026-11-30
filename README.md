@@ -103,8 +103,6 @@ Before the first run, copy `Server/.env.example` to `Server/.env` and fill in:
 
 Never commit `.env`.
 
-<!-- pipenv install -->
-<!-- pipenv shell -->
 1. Navigate to the `Server` directory:
 ```
 cd Server
@@ -209,9 +207,9 @@ http://localhost:5001/investments/97
 - **Flask-CORS**: Cross-origin resource sharing for frontend-backend communication
 
 ### Development & DevOps
-- **Python 3.8+**
+- **Python 3.12**
 - **Node.js 20.16+**
-- **npm/pipenv**: Package management for the frontend and backend
+- **npm/pip**: Package management for the frontend (npm) and backend (pip, `Server/requirements.txt`)
 - **Git**: Version control
 - **VS Code / Cursor**: Development environment
 - **Cloudflare Pages**: Hosts the React frontend at x-penseapp.com
