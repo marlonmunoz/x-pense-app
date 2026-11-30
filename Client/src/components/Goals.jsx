@@ -696,7 +696,7 @@ const Goals = ( {newGoalName, setNewGoalName, newGoalAmount, setNewGoalAmount, g
                 }
             `}</style>
 
-            <div className="goals-header">
+            <div className="goals-header shimmer-header">
                 <h5><Target size={20} className="icon-gap" />Financial Goals</h5>
                 <p className="goals-subtitle">Turn your dreams into achievable targets</p>
             </div>

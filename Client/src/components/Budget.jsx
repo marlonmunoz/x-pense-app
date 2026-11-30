@@ -758,7 +758,7 @@ function Budget({ darkMode, budget, setBudget, validated, setValidated, formatCu
             `}</style>
             
             {/* Budget Header */}
-            <div className="budget-header">
+            <div className="budget-header shimmer-header">
                 <h5><Wallet size={20} className="icon-gap" />Budget Management</h5>
                 <p className="budget-subtitle">Plan and track your financial allocations</p>
             </div>

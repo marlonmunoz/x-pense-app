@@ -585,7 +585,7 @@ function AddTransactions( {amount, setAmount, category, setCategory, date, setDa
                 }
             `}</style>
 
-            <div className="form-header">
+            <div className="form-header shimmer-header">
                 <h5><Wallet size={20} className="icon-gap" />Set X-Penses</h5>
             </div>
 

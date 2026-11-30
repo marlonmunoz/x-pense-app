@@ -292,22 +292,6 @@ const Investments = ({ darkMode, investments, setInvestments, amounts, setAmount
                     overflow: hidden;
                 }
 
-                .investments-header::before {
-                    content: '';
-                    position: absolute;
-                    top: -50%;
-                    left: -50%;
-                    width: 200%;
-                    height: 200%;
-                    background: linear-gradient(45deg, transparent, rgba(255,255,255,0.1), transparent);
-                    animation: shimmer 3s infinite;
-                }
-
-                @keyframes shimmer {
-                    0% { transform: translateX(-100%) translateY(-100%) rotate(45deg); }
-                    100% { transform: translateX(100%) translateY(100%) rotate(45deg); }
-                }
-
                 .investments-header h5 {
                     font-size: 1.8rem;
                     margin: 0 0 10px 0;
@@ -917,7 +901,7 @@ const Investments = ({ darkMode, investments, setInvestments, amounts, setAmount
                 }
             `}</style>
 
-            <div className="investments-header">
+            <div className="investments-header shimmer-header">
                 <h5><Bitcoin size={20} className="icon-gap" />Crypto Investments</h5>
                 <p className="investments-subtitle">Invest in the future with real-time market data</p>
             </div>

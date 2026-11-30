@@ -678,7 +678,7 @@ const Transactions = ({ darkMode, transactions, setTransactions, totalAmount, se
                 }
             `}</style>
 
-            <div className="transactions-header">
+            <div className="transactions-header shimmer-header">
                 <h5><Briefcase size={20} className="icon-gap" />Transaction History</h5>
                 <p className="transactions-subtitle">Track your financial journey with style</p>
             </div>

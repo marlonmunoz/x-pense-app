@@ -809,7 +809,7 @@ function Dashboard({ transactions =[], balance = 0, totalAmount, darkMode,format
       `}</style>
       <div className="row"  >
         <div className="col-12" >
-            <div className="dashboard-header">
+            <div className="dashboard-header shimmer-header">
                 <h1>Main Dashboard</h1>
             </div>
             

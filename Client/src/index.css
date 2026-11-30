@@ -147,6 +147,36 @@ body.light-mode .app-main .app-footer p { color: #4a5568; }
   .app-content > .ai-demo-container { padding-top: 20px !important; }
 }
 
+/* ---- Page header cards: a soft light streak sweeps across the purple card ----
+   Add the "shimmer-header" class to a header card to get it. The text sits above the streak. */
+.shimmer-header {
+  position: relative;
+  overflow: hidden;
+}
+.shimmer-header::before {
+  content: '';
+  position: absolute;
+  top: -50%;
+  left: -50%;
+  width: 200%;
+  height: 200%;
+  background: linear-gradient(45deg, transparent, rgba(255, 255, 255, 0.1), transparent);
+  animation: header-shimmer 3s infinite;
+  pointer-events: none;
+}
+.shimmer-header > * {
+  position: relative;
+  z-index: 1;
+}
+@keyframes header-shimmer {
+  0% { transform: translateX(-100%) translateY(-100%) rotate(45deg); }
+  100% { transform: translateX(100%) translateY(100%) rotate(45deg); }
+}
+/* People who ask their system to reduce motion get a still card. */
+@media (prefers-reduced-motion: reduce) {
+  .shimmer-header::before { animation: none; }
+}
+
 /* Summary strips on the Dashboard: dark background so the colored figures stay readable */
 body.dark-mode .summary-strip {
   background: #151a23;

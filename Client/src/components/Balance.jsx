@@ -1134,7 +1134,7 @@ function Balance({ darkMode, cashOnHand, setCashOnHand, bankAccountBalance, setB
       `}</style>
       
       {/* Balance Header */}
-      <div className="balance-header">
+      <div className="balance-header shimmer-header">
         <h5><Wallet size={20} className="icon-gap" />Balance Management</h5>
         <p className="balance-subtitle">Track your financial accounts in one place</p>
       </div>
