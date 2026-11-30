@@ -15,7 +15,37 @@ import StartPage from './StartPage';
 import Footer from '../components/Footer';
 import AiDemo from '../components/AiDemo';
 import Sidebar from './Sidebar';
+import { Compass } from 'lucide-react';
 import '/src/App.css'
+
+// Shown inside the normal layout (sidebar and footer stay) when the address matches no page.
+function NotFound({ darkMode }) {
+  const navigate = useNavigate();
+  return (
+    // The outer box can't carry padding (.app-content > * removes it so page boxes line up with the
+    // sidebar), so the padding lives on the inner div.
+    <div
+      className="section-box text-center"
+      style={{
+        background: darkMode ? '#151a23' : '#ffffff',
+        border: `1px solid ${darkMode ? '#4a5568' : '#dee2e6'}`,
+        color: darkMode ? '#e2e8f0' : '#2d3748',
+      }}
+    >
+      <div className="p-5">
+        <Compass size={48} strokeWidth={1.5} className="mb-3" />
+        <h2 className="mb-2">Page not found</h2>
+        <p className="mb-4" style={{ opacity: 0.75 }}>
+          We could not find a page at this address. It may have moved, or the link may be mistyped.
+        </p>
+        <button className="btn btn-primary" onClick={() => navigate('/dashboard')}>
+          Back to Dashboard
+        </button>
+      </div>
+    </div>
+  );
+}
+
 function App() {
   // FORMATTING   
   const formatCurrency = (amount) => {
@@ -531,6 +561,7 @@ function AppContent(props) {
                 addedInvestments={addedInvestments} setAddedInvestments={setAddedInvestments}
               />} />
               <Route path='/ai-demo' element={<AiDemo darkMode={darkMode} />} />
+              <Route path='*' element={<NotFound darkMode={darkMode} />} />
             </Routes>
             </div>
             <Footer />
