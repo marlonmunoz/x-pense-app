@@ -60,7 +60,11 @@ with app.app_context():
 
 
 # LOGIN ============================================================================>>>>>>>
-EMAIL_PATTERN = re.compile(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
+# The first part of the domain may not contain a dot. That leaves exactly one way to match any
+# input, so a hostile string can't make the pattern backtrack for a long time (ReDoS). Callers
+# also check the length first, so the pattern never sees more than 255 characters.
+EMAIL_PATTERN = re.compile(r'^[^@\s]+@[^@\s.]+\.[^@\s]+$')
+MAX_EMAIL_LENGTH = 255
 PUBLIC_ENDPOINTS = {'register', 'login', 'forgot_password', 'reset_password', 'static'}
 DUMMY_PASSWORD_HASH = generate_password_hash('not-a-real-password')
 
@@ -211,7 +215,7 @@ def register():
         return too_many_attempts(wait)
     record_event(ip_bucket)
 
-    if not EMAIL_PATTERN.match(email) or len(email) > 255:
+    if len(email) > MAX_EMAIL_LENGTH or not EMAIL_PATTERN.match(email):
         return jsonify({'error': 'Enter a valid email address'}), 400
     problem = password_problem(password)
     if problem:
@@ -368,7 +372,8 @@ def forgot_password():
     record_event(ip_bucket)
     record_event(email_bucket)
 
-    user = User.query.filter_by(email=email).first() if EMAIL_PATTERN.match(email) else None
+    valid_email = len(email) <= MAX_EMAIL_LENGTH and EMAIL_PATTERN.match(email)
+    user = User.query.filter_by(email=email).first() if valid_email else None
     if user:
         token = issue_reset_token(user)
         # Sending an email takes a moment. Doing it in the background keeps the response

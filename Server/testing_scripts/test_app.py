@@ -13,6 +13,7 @@ import os
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from datetime import datetime, timedelta, timezone
 from unittest import mock
@@ -128,6 +129,35 @@ class RegistrationTests(ApiTestCase):
         _, normal = self.signup()
         self.assertEqual(admin['role'], 'admin')
         self.assertEqual(normal['role'], 'user')
+
+    def test_email_pattern_accepts_real_addresses_and_rejects_junk(self):
+        pattern = app_module.EMAIL_PATTERN
+        for good in ('me@example.com', 'first.last@mail.example.co.uk', 'a+tag@sub.domain.org',
+                     'x@y.z', 'UPPER@Example.COM', 'name@xn--bcher-kva.de'):
+            with self.subTest(good):
+                self.assertTrue(pattern.match(good))
+        for bad in ('no-at-sign.com', 'a@b', 'a@@b.com', 'a b@c.com', 'a@b .com', '@b.com', 'a@.com', 'a@b.'):
+            with self.subTest(bad):
+                self.assertFalse(pattern.match(bad))
+
+    def test_a_hostile_email_cannot_tie_up_the_server(self):
+        # A crafted address once made the pattern backtrack for about a minute (ReDoS). Both public
+        # routes that look at emails must stay fast, even with a body close to the 100 KB limit.
+        # It ends in "@" because the app trims spaces, and the string must still fail the pattern
+        # at the very end: that is what forces the slow backtracking.
+        hostile = 'a@' + '.' * 90_000 + '@'
+        started = time.perf_counter()
+        register = self.client.post('/register', json={'email': hostile, 'password': PASSWORD})
+        with mock.patch.object(app_module, 'send_reset_email', lambda *args: None):
+            forgot = self.client.post('/forgot-password', json={'email': hostile})
+        elapsed = time.perf_counter() - started
+        self.assertEqual(register.status_code, 400)
+        self.assertEqual(forgot.status_code, 200)   # same neutral answer as for any unknown email
+        self.assertLess(elapsed, 1.5, f'took {elapsed:.1f}s: the email check is slow on hostile input')
+
+    def test_overlong_emails_are_refused(self):
+        too_long = 'a' * 250 + '@example.com'
+        self.assertEqual(self.client.post('/register', json={'email': too_long, 'password': PASSWORD}).status_code, 400)
 
     def test_signups_are_rate_limited_per_address(self):
         for _ in range(10):
