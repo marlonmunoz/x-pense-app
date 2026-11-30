@@ -3,7 +3,7 @@ import { FinancialCalculator } from "../services/financialCalculator";
 import SmartUpdateService from "../services/smartUpdateService";
 import BulkUpdatePanel from "./BulkUpdatePanel";
 import { api, API_ENDPOINTS, buildApiUrl } from "../config/api";
-import { Activity, Banknote, BarChart3, Bot, ChartPie, Check, CheckCircle2, ChevronDown, ChevronUp, Flag, GraduationCap, Hash, Landmark, Layers, Lightbulb, Merge, Pencil, PiggyBank, Receipt, RotateCcw, Save, Settings, Shield, SlidersHorizontal, Target, Trash2, TriangleAlert, Users, Wallet, X, XCircle } from 'lucide-react';
+import { Activity, Banknote, BarChart3, Bot, ChartPie, Check, CheckCircle2, ChevronDown, ChevronUp, Flag, GraduationCap, Hash, Landmark, Layers, Lightbulb, Merge, Pencil, PiggyBank, Plus, Receipt, RotateCcw, Save, Settings, Shield, SlidersHorizontal, Target, Trash2, TriangleAlert, Users, Wallet, X, XCircle } from 'lucide-react';
 
 function Balance({ darkMode, cashOnHand, setCashOnHand, bankAccountBalance, setBankAccountBalance, savings, setSavings, setTotal, formatCurrency, balanceId, setBalanceId, balances, setBalances, editIndex, setEditIndex, editBalance, setEditBalance, balanceError, setBalanceError}) {
 
@@ -1199,7 +1199,7 @@ function Balance({ darkMode, cashOnHand, setCashOnHand, bankAccountBalance, setB
 
       {/* Set Balance Section */}
       <div className="balance-section">
-        <h5 className="balance-title">� Add New Balance Account</h5>
+        <h5 className="balance-title"><Plus size={20} className="icon-gap" />Add New Balance Account</h5>
         
         <div className="input-row">
           <label htmlFor="cashOnHand" className="input-label"><Banknote size={16} className="icon-gap-sm" />Cash On Hand</label>
