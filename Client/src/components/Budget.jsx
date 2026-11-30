@@ -1,8 +1,12 @@
 import { api } from "../config/api";
 import React, { useState, useEffect } from "react";
-import { BarChart3, Calendar, CheckCircle2, ClipboardList, DollarSign, FileText, Lightbulb, Pencil, Pin, Plus, RotateCcw, Save, Settings, Target, Trash2, TriangleAlert, Wallet, X, XCircle } from 'lucide-react';
+import { TRANSACTION_CATEGORIES } from '../services/aiCategorization';
+import { BarChart3, CheckCircle2, ClipboardList, DollarSign, FileText, Lightbulb, Pencil, Pin, Plus, RotateCcw, Save, Settings, Target, Trash2, TriangleAlert, Wallet, X, XCircle } from 'lucide-react';
 
-function Budget({ darkMode, budget, setBudget, validated, setValidated, formatCurrency,items, setItems, name, setName, amount, setAmount, newBudget, setNewBudget, error, setError, editingIndex, setEditingIndex, editAmount, setEditAmount, date, setDate, totalBudgetAmount, parseDate }) {
+// The main monthly amount is stored as a budget row with this name.
+const MAIN_BUDGET_NAME = 'Set Budget';
+
+function Budget({ darkMode, budget, setBudget, validated, setValidated, formatCurrency,items, setItems, name, setName, amount, setAmount, newBudget, setNewBudget, error, setError, editingIndex, setEditingIndex, editAmount, setEditAmount, monthlyBudget = 0, setTransactions, spentThisMonth = 0, spentThisMonthByCategory = {}, parseDate }) {
 
     const formatDate = (date) => {
         if (!date) return '';
@@ -13,15 +17,28 @@ function Budget({ darkMode, budget, setBudget, validated, setValidated, formatCu
         return `${month}-${day}-${year}`;
     };
 
-    const [editDate, setEditDate] = useState((new Date()));
-    const [budgetDate, setBudgetDate] = useState('');
-    const [budgetAmount, setBudgetAmount] = useState('');
+    // The server wants a date on every budget row. A monthly budget does not use one, so today's is sent.
+    const todayIso = () => {
+        const d = new Date();
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    };
+
     const [loading, setLoading] = useState(false);
     const [success, setSuccess] = useState('');
     const [deleteConfirm, setDeleteConfirm] = useState(null);
+    // Suggestions for the limit's category: the standard ones plus the ones this person has used.
+    const [categoryNames, setCategoryNames] = useState(TRANSACTION_CATEGORIES);
 
     useEffect(() => {
         fetchBudgets();
+        // The page compares each limit with this month's X-penses, so make sure they are loaded
+        // (they are only there already if another page was opened first).
+        api.get('/transactions')
+            .then(response => setTransactions(response.data))
+            .catch(error => console.error('Error fetching transactions:', error));
+        api.get('/categories')
+            .then(({ data }) => { if (Array.isArray(data.categories)) setCategoryNames(data.categories); })
+            .catch(() => {}); // keep the standard list if the server can't be reached
     }, []);
 
     // Clear messages after 3 seconds
@@ -70,9 +87,12 @@ function Budget({ darkMode, budget, setBudget, validated, setValidated, formatCu
         }
     };
 
+    // A spending limit for one category, for example "Groceries $300 a month". It is part of the
+    // monthly budget, not extra money on top of it.
     const addItem = async () => {
-        if (!name || !amount || !date) {
-            showError('Please fill in all fields: name, amount, and date');
+        const limitName = (name || '').trim();
+        if (!limitName || !amount) {
+            showError('Please fill in both the category and the monthly limit');
             return;
         }
 
@@ -81,23 +101,32 @@ function Budget({ darkMode, budget, setBudget, validated, setValidated, formatCu
             return;
         }
 
+        if (limitName === MAIN_BUDGET_NAME) {
+            showError('That name is used for your monthly budget. Pick a category instead');
+            return;
+        }
+
+        if (items.some(item => item.item_name.trim().toLowerCase() === limitName.toLowerCase())) {
+            showError(`You already have a limit for "${limitName}". Edit it in the table instead`);
+            return;
+        }
+
         const newBudgetItem = {
-            item_name: name.trim(),
+            item_name: limitName,
             amount: parseFloat(amount),
-            date: date
+            date: todayIso()
         };
 
         try {
             setLoading(true);
             const response = await api.post('/budgets', newBudgetItem);
-            setItems([...items, response.data]);
+            setItems([...items, { ...response.data, date: formatDate(parseDate(response.data.date)) }]);
             setName('');
             setAmount('');
-            setDate('');
-            showSuccess(`Successfully added "${name}" to budget!`);
+            showSuccess(`Added a limit of ${formatCurrency(newBudgetItem.amount)} for "${limitName}"!`);
         } catch (error) {
             console.error('Error adding budget:', error);
-            showError('Failed to add budget item. Please try again.');
+            showError('Failed to add the limit. Please try again.');
         } finally {
             setLoading(false);
         }
@@ -106,7 +135,6 @@ function Budget({ darkMode, budget, setBudget, validated, setValidated, formatCu
     const editBudget = (index) => {
         setEditingIndex(index);
         setEditAmount(items[index].amount);
-        setEditDate(items[index].date);
     };
 
     const saveBudget = async (index) => {
@@ -115,15 +143,10 @@ function Budget({ darkMode, budget, setBudget, validated, setValidated, formatCu
             return;
         }
 
-        if (!editDate) {
-            showError('Please select a valid date');
-            return;
-        }
-
         const updatedBudget = {
             item_name: items[index].item_name,
             amount: parseFloat(editAmount),
-            date: new Date(editDate).toISOString().split('T')[0]
+            date: todayIso()
         };
 
         try {
@@ -146,13 +169,15 @@ function Budget({ darkMode, budget, setBudget, validated, setValidated, formatCu
     const cancelEdit = () => {
         setEditingIndex(null);
         setEditAmount('');
-        setEditDate(formatDate(new Date()));
         showSuccess('Edit cancelled');
     };
 
+    // There is one monthly budget. Pressing the button again changes that amount instead of adding
+    // another row (each extra row used to be added to the total). Older copies from before this
+    // fix are removed, because the newest one is the amount that counts.
     const handleSetBudget = async () => {
-        if (!newBudget || !budgetDate) {
-            showError('Please enter both budget amount and date');
+        if (!newBudget) {
+            showError('Please enter your monthly budget amount');
             setValidated(false);
             return;
         }
@@ -164,77 +189,110 @@ function Budget({ darkMode, budget, setBudget, validated, setValidated, formatCu
         }
 
         const newBudgetData = {
-            item_name: 'Set Budget',
+            item_name: MAIN_BUDGET_NAME,
             amount: parseFloat(newBudget),
-            date: budgetDate
+            date: todayIso()
         };
 
         try {
             setLoading(true);
-            const response = await api.post('/budgets', newBudgetData);
-            console.log('Response data:', response.data);
-            setItems([...items, response.data]);
+            const mainRows = items.filter(item => item.item_name === MAIN_BUDGET_NAME);
+            const current = mainRows[mainRows.length - 1];
+            const older = mainRows.slice(0, -1);
+            let savedRow;
+            if (current) {
+                const response = await api.put(`/budgets/${current.id}`, newBudgetData);
+                savedRow = { ...response.data, date: formatDate(parseDate(response.data.date)) };
+                await Promise.all(older.map(row => api.delete(`/budgets/${row.id}`)));
+            } else {
+                const response = await api.post('/budgets', newBudgetData);
+                savedRow = { ...response.data, date: formatDate(parseDate(response.data.date)) };
+            }
+            const olderIds = new Set(older.map(row => row.id));
+            setItems(current
+                ? items.filter(item => !olderIds.has(item.id)).map(item => (item.id === current.id ? savedRow : item))
+                : [...items, savedRow]);
             setBudget(newBudget);
-            setBudgetDate(budgetDate);
             setValidated(true);
-            showSuccess(`Main budget of ${formatCurrency(newBudget)} has been set!`);
+            showSuccess(`Your monthly budget is now ${formatCurrency(newBudget)}!`);
         } catch (error) {
-            console.error('Error adding budget:', error);
-            showError('Failed to set main budget. Please try again.');
+            console.error('Error setting the monthly budget:', error);
+            showError('Failed to set the monthly budget. Please try again.');
             setValidated(false);
         } finally {
             setLoading(false);
         }
     };
 
-    // const resetBudget = async () => {
-    //     const setBudgetItem = items.find(item => item.item_name === 'Set Budget');
-    //     if (setBudgetItem) {
-    //         const updatedItem = { ...setBudgetItem, amount: '', date: '' };
-    //         console.log('Updated Item:', updatedItem); // Debugging log
-    //         try {
-    //             const response = await axios.put(`http://localhost:5001/budgets/${setBudgetItem.id}`, updatedItem);
-    //             console.log('Response from server:', response.data); // Debugging log
-    //             setItems(items.map(item => 
-    //                 item.item_name === 'Set Budget' ? updatedItem : item
-    //             ));
-    //             console.log('Items after reset:', items); // Debugging log
-    //         } catch (error) {
-    //             console.log('Error resetting budget:', error);
-    //         }
-    //     } else {
-    //         console.log('Set Budget item not found');
-    //     }
-    // };
-
+    // Removes the monthly budget. Your category limits stay.
     const resetBudget = async () => {
-        const setBudgetItem = items.find(item => item.item_name === 'Set Budget');
-        if (setBudgetItem) {
-            const updatedItem = { ...setBudgetItem, amount: '', date: '' };
-            console.log('Updated Item:', updatedItem);
-            try {
-                setLoading(true);
-                const response = await api.put(`/budgets/${setBudgetItem.id}`, updatedItem);
-                console.log('Response from server:', response.data);
-                setItems(items.map(item => 
-                    item.item_name === 'Set Budget' ? updatedItem : item
-                ));
-                setNewBudget('');
-                setBudgetDate('');
-                setBudget(0);
-                setValidated(false);
-                showSuccess('Main budget has been reset!');
-                console.log('Items after reset:', items);
-            } catch (error) {
-                console.log('Error resetting budget:', error);
-                showError('Failed to reset budget. Please try again.');
-            } finally {
-                setLoading(false);
-            }
-        } else {
-            showError('No main budget found to reset');
-            console.log('Set Budget item not found');
+        const mainRows = items.filter(item => item.item_name === MAIN_BUDGET_NAME);
+        if (mainRows.length === 0) {
+            showError('There is no monthly budget to reset');
+            return;
         }
+        try {
+            setLoading(true);
+            await Promise.all(mainRows.map(row => api.delete(`/budgets/${row.id}`)));
+            setItems(items.filter(item => item.item_name !== MAIN_BUDGET_NAME));
+            setNewBudget('');
+            setBudget(0);
+            setValidated(false);
+            showSuccess('Your monthly budget has been removed!');
+        } catch (error) {
+            console.error('Error resetting the monthly budget:', error);
+            showError('Failed to reset the monthly budget. Please try again.');
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    // ---- What the table shows ----
+    // Each row keeps its place in `items` (the edit and delete buttons work with that position),
+    // but the monthly budget is listed first, then the category limits.
+    const mainRows = items.filter(item => item.item_name === MAIN_BUDGET_NAME);
+    const currentMainId = mainRows.length ? mainRows[mainRows.length - 1].id : null;
+    const hasMainBudget = mainRows.some(item => Number(item.amount) > 0);
+    const limitsTotal = items
+        .filter(item => item.item_name !== MAIN_BUDGET_NAME)
+        .reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
+    // The real monthly budget first, then the limits, then any unused older duplicates.
+    const rowRank = (item) => {
+        if (item.item_name !== MAIN_BUDGET_NAME) return 1;
+        return item.id === currentMainId ? 0 : 2;
+    };
+    const tableRows = items
+        .map((item, index) => ({ item, index }))
+        .sort((a, b) => rowRank(a.item) - rowRank(b.item));
+    const leftThisMonth = monthlyBudget - spentThisMonth;
+
+    // How much was spent this month against one row, and the bar that shows it.
+    const spentFor = (item) => {
+        if (item.item_name === MAIN_BUDGET_NAME) return item.id === currentMainId ? spentThisMonth : null;
+        return spentThisMonthByCategory[item.item_name.trim().toLowerCase()] || 0;
+    };
+    const barColor = (percent) => (percent > 100 ? '#e53e3e' : percent >= 75 ? '#f59e0b' : '#38a169');
+
+    const renderSpent = (item) => {
+        const spent = spentFor(item);
+        if (spent === null) {
+            return <span className="date-display">Not used. Delete it, or press Update Budget to tidy up.</span>;
+        }
+        const limit = Number(item.amount) || 0;
+        const percent = limit > 0 ? (spent / limit) * 100 : 0;
+        const color = barColor(percent);
+        return (
+            <div style={{ minWidth: '160px' }}>
+                <span className="amount-display" style={{ color }}>{formatCurrency(spent)}</span>
+                <small className="date-display"> of {formatCurrency(limit)} ({Math.round(percent)}%)</small>
+                <div style={{ height: '6px', borderRadius: '6px', marginTop: '6px', background: darkMode ? '#4a5568' : '#e2e8f0', overflow: 'hidden' }}>
+                    <div style={{ width: `${Math.min(percent, 100)}%`, height: '100%', background: color, transition: 'width 0.6s ease' }} />
+                </div>
+                {percent > 100 && (
+                    <small style={{ color: '#e53e3e', fontWeight: 600 }}>Over by {formatCurrency(spent - limit)}</small>
+                )}
+            </div>
+        );
     };
 
     const deleteItem = async (index) => {
@@ -760,7 +818,7 @@ function Budget({ darkMode, budget, setBudget, validated, setValidated, formatCu
             {/* Budget Header */}
             <div className="budget-header shimmer-header">
                 <h5><Wallet size={20} className="icon-gap" />Budget Management</h5>
-                <p className="budget-subtitle">Plan and track your financial allocations</p>
+                <p className="budget-subtitle">Decide what you plan to spend each month and see how it is going</p>
             </div>
 
             {/* Success/Error Messages */}
@@ -778,7 +836,12 @@ function Budget({ darkMode, budget, setBudget, validated, setValidated, formatCu
 
             {/* Set Main Budget Section */}
             <div className="budget-section">
-                <h5 className="budget-title"><Target size={20} className="icon-gap" />Set Main Budget</h5>
+                <h5 className="budget-title"><Target size={20} className="icon-gap" />Your Monthly Budget</h5>
+                <p style={{ textAlign: 'center', marginTop: '-15px', marginBottom: '25px', color: darkMode ? '#a0aec0' : '#718096' }}>
+                    {hasMainBudget
+                        ? <>Right now it is <strong>{formatCurrency(monthlyBudget)}</strong> a month. Type a new amount to change it.</>
+                        : 'How much do you plan to spend in total each month?'}
+                </p>
                 <div className="input-group">
                     <input 
                         type="number"
@@ -789,16 +852,7 @@ function Budget({ darkMode, budget, setBudget, validated, setValidated, formatCu
                             setNewBudget(value === '' ? '' : parseFloat(value));
                         }}
                         className={`enhanced-input ${validated ? 'is-valid' : 'is-invalid'}`}
-                        placeholder="Enter Budget Amount"
-                        disabled={loading}
-                    />
-                    <input 
-                        type="date" 
-                        value={budgetDate}
-                        onChange={(e) => setBudgetDate(e.target.value)}
-                        className="enhanced-input"
-                        id="budget-date"
-                        name="budget-date"
+                        placeholder="Monthly budget amount"
                         disabled={loading}
                     />
                     <button 
@@ -807,7 +861,7 @@ function Budget({ darkMode, budget, setBudget, validated, setValidated, formatCu
                         disabled={loading}
                     >
                         {loading ? <span className="loading-spinner"></span> : ''}
-                        <Target size={16} className="icon-gap-sm" />Set Budget
+                        <Target size={16} className="icon-gap-sm" />{hasMainBudget ? 'Update Budget' : 'Set Budget'}
                     </button>
                     <button 
                         className={`btn-enhanced btn-warning-enhanced ${loading ? 'btn-disabled' : ''}`} 
@@ -822,21 +876,30 @@ function Budget({ darkMode, budget, setBudget, validated, setValidated, formatCu
 
             {/* Add New Budget Section */}
             <div className="budget-section">
-                <h5 className="budget-title"><ClipboardList size={20} className="icon-gap" />Add New Budget Item</h5>
+                <h5 className="budget-title"><ClipboardList size={20} className="icon-gap" />Add a Spending Limit</h5>
+                <p style={{ textAlign: 'center', marginTop: '-15px', marginBottom: '25px', color: darkMode ? '#a0aec0' : '#718096' }}>
+                    Optional. A limit is part of your monthly budget, not extra money on top of it. Use the same
+                    category name as your X-penses to see how much of it you have used.
+                </p>
                 <div className="input-group">
                     <input
                         type="text"
-                        placeholder="Item Name (e.g., Groceries, Entertainment)"
+                        list="budget-category-suggestions"
+                        placeholder="Category (e.g., Groceries)"
                         value={name}
                         onChange={(e) => setName(e.target.value)}
                         className="enhanced-input"
                         id="item-name"
                         name="item-name"
+                        autoComplete="off"
                         disabled={loading}
                     />
+                    <datalist id="budget-category-suggestions">
+                        {categoryNames.map(categoryName => <option key={categoryName} value={categoryName} />)}
+                    </datalist>
                     <input
                         type="number"
-                        placeholder="Amount"
+                        placeholder="Monthly limit"
                         value={isNaN(amount) ? '' : amount}
                         onChange={(e) => {
                             const value = e.target.value;
@@ -847,22 +910,13 @@ function Budget({ darkMode, budget, setBudget, validated, setValidated, formatCu
                         name="item-amount"
                         disabled={loading}
                     />
-                    <input
-                        type="date"
-                        value={date}
-                        onChange={(e) => setDate(e.target.value)}
-                        className="enhanced-input"
-                        id="item-date"
-                        name="item-date"
-                        disabled={loading}
-                    />
                     <button 
                         className={`btn-enhanced btn-success-enhanced ${loading ? 'btn-disabled' : ''}`} 
                         onClick={addItem}
                         disabled={loading}
                     >
                         {loading ? <span className="loading-spinner"></span> : ''}
-                        <Plus size={16} className="icon-gap-sm" />Add Item
+                        <Plus size={16} className="icon-gap-sm" />Add Limit
                     </button>
                 </div>
             </div>
@@ -879,20 +933,20 @@ function Budget({ darkMode, budget, setBudget, validated, setValidated, formatCu
                         <table className="table table-striped table-hover table-bordered responsive-table">
                             <thead>
                                 <tr>
-                                    <th><FileText size={14} className="icon-gap-sm" />Item Name</th>
-                                    <th><DollarSign size={14} className="icon-gap-sm" />Amount</th>
-                                    <th><Calendar size={14} className="icon-gap-sm" />Date</th>
+                                    <th><FileText size={14} className="icon-gap-sm" />Name</th>
+                                    <th><DollarSign size={14} className="icon-gap-sm" />Monthly Amount</th>
+                                    <th><BarChart3 size={14} className="icon-gap-sm" />Spent This Month</th>
                                     <th><Settings size={14} className="icon-gap-sm" />Actions</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 {items.length > 0 ? (
-                                    items.map((item, index) => (
-                                        <tr key={index}>
-                                            <td data-label="Item Name">
-                                                {item.item_name === 'Set Budget' ? (
-                                                    <span className="main-budget-badge">
-                                                        <Target size={14} className="icon-gap-sm" />{item.item_name}
+                                    tableRows.map(({ item, index }) => (
+                                        <tr key={item.id ?? index}>
+                                            <td data-label="Name">
+                                                {item.item_name === MAIN_BUDGET_NAME ? (
+                                                    <span className="main-budget-badge" style={item.id === currentMainId ? undefined : { opacity: 0.6 }}>
+                                                        <Target size={14} className="icon-gap-sm" />{item.id === currentMainId ? 'Monthly Budget' : 'Older monthly budget (not used)'}
                                                     </span>
                                                 ) : (
                                                     <span className="item-name-badge">
@@ -915,20 +969,8 @@ function Budget({ darkMode, budget, setBudget, validated, setValidated, formatCu
                                                     </span>
                                                 )}
                                             </td>
-                                            <td data-label="Date">
-                                                {editingIndex === index ? (
-                                                    <input
-                                                        type="date"
-                                                        value={editDate}
-                                                        onChange={(e) => setEditDate(e.target.value)}
-                                                        className="enhanced-input"
-                                                        style={{ width: '170px', padding: '8px 12px' }}
-                                                    />
-                                                ) : (
-                                                    <span className="date-display">
-                                                        <Calendar size={14} className="icon-gap-sm" />{item.date || 'No date set'}
-                                                    </span>
-                                                )}
+                                            <td data-label="Spent This Month">
+                                                {renderSpent(item)}
                                             </td>
                                             <td data-label="Actions">
                                                 {editingIndex === index ? (
@@ -972,18 +1014,28 @@ function Budget({ darkMode, budget, setBudget, validated, setValidated, formatCu
                                         <td colSpan="4" className="no-items">
                                             <div>
                                                 <h4><Target size={22} className="icon-gap" />Start Your Budget Journey!</h4>
-                                                <p>Set your main budget above, then add specific budget categories!</p>
-                                                <small><Lightbulb size={14} className="icon-gap-sm" />Pro tip: Create categories like groceries, entertainment, utilities, savings</small>
+                                                <p>Set your monthly budget above, then add limits for the categories you want to watch.</p>
+                                                <small><Lightbulb size={14} className="icon-gap-sm" />Pro tip: try limits for Groceries, Entertainment and Utilities</small>
                                             </div>
                                         </td>
                                     </tr>
                                 )}
                                 {items.length > 0 && (
                                     <tr className="total-row">
-                                        <td><strong><Wallet size={16} className="icon-gap-sm" />TOTAL BUDGET</strong></td>
-                                        <td><strong>{formatCurrency(totalBudgetAmount)}</strong></td>
+                                        <td><strong><Wallet size={16} className="icon-gap-sm" />LEFT THIS MONTH</strong></td>
+                                        <td><strong>{monthlyBudget > 0 ? formatCurrency(leftThisMonth) : 'Set a budget'}</strong></td>
                                         <td colSpan="2">
-                                            <small><Lightbulb size={14} className="icon-gap-sm" />This represents your complete budget allocation</small>
+                                            <small><Lightbulb size={14} className="icon-gap-sm" />
+                                                {monthlyBudget <= 0
+                                                    ? 'Set your monthly budget above to see what is left.'
+                                                    : leftThisMonth < 0
+                                                        ? `You are over your monthly budget by ${formatCurrency(-leftThisMonth)}.`
+                                                        : !hasMainBudget
+                                                            ? 'You have not set a monthly budget yet, so your limits are added together.'
+                                                            : limitsTotal > monthlyBudget
+                                                                ? `Your limits add up to ${formatCurrency(limitsTotal)}, which is more than your monthly budget.`
+                                                                : 'Your monthly budget minus what you have spent this month.'}
+                                            </small>
                                         </td>
                                     </tr>
                                 )}

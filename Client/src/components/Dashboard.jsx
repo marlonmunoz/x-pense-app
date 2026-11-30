@@ -9,7 +9,7 @@ import AIInsightsPanel from './AIInsightsPanel';
 import { Activity, ArrowUpRight, BarChart3, Bitcoin, Briefcase, ChartLine, ChartPie, CheckCircle2, ClipboardList, Coins, CreditCard, DollarSign, Flag, LayoutGrid, Minus, Pause, Pencil, Percent, PiggyBank, Play, Plus, Receipt, Save, Scale, Table, Target, Trash2, TrendingDown, TrendingUp, Wallet, X } from 'lucide-react';
 ChartJS.register(CategoryScale, LinearScale, PointElement, LineElement, BarElement, Title, Tooltip, Legend, Filler, ArcElement);
 
-function Dashboard({ transactions =[], balance = 0, totalAmount, darkMode,formatCurrency, goals, setGoals, formatDate, goalsProgress, setGoalsProgress, totalBudgetAmount, monthlyBudget = 0, cashOnHand = 0, bankAccountBalance = 0, savings = 0, parseDate, setItems, setBalances, setCashOnHand, setBankAccountBalance, setSavings, setTransactions, setAmounts, addedInvestments, setAddedInvestments }) {
+function Dashboard({ transactions =[], balance = 0, totalAmount, darkMode,formatCurrency, goals, setGoals, formatDate, goalsProgress, setGoalsProgress, totalBudgetAmount, monthlyBudget = 0, spentThisMonth = 0, cashOnHand = 0, bankAccountBalance = 0, savings = 0, parseDate, setItems, setBalances, setCashOnHand, setBankAccountBalance, setSavings, setTransactions, setAmounts, addedInvestments, setAddedInvestments }) {
 
   const navigate = useNavigate();
   const [investments, setInvestments] = useState([]);
@@ -54,15 +54,8 @@ function Dashboard({ transactions =[], balance = 0, totalAmount, darkMode,format
   //  - Spending is not subtracted: your balance is the amount you have left after spending it.
   const netWorth = balance + parseFloat(totalPrice);
 
-  // What was spent in the current calendar month. The server sends dates as UTC midnight, so the
-  // same time-zone correction as parseDate is applied, or the 1st could land in the previous month.
-  const todayDate = new Date();
-  const spentThisMonth = transactions.reduce((sum, transaction) => {
-    const day = new Date(transaction.date);
-    day.setMinutes(day.getMinutes() + day.getTimezoneOffset());
-    const isThisMonth = day.getFullYear() === todayDate.getFullYear() && day.getMonth() === todayDate.getMonth();
-    return isThisMonth ? sum + parseFloat(transaction.amount) : sum;
-  }, 0);
+  // (What was spent this calendar month, `spentThisMonth`, is worked out once in App.jsx so the
+  // Budget page and this page always show the same number.)
   const hasMonthlyBudget = monthlyBudget > 0;
   const leftToSpend = monthlyBudget - spentThisMonth;
   const budgetUsedPercent = hasMonthlyBudget ? Math.min((spentThisMonth / monthlyBudget) * 100, 100) : 0;

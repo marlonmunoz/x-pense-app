@@ -92,6 +92,24 @@ function App() {
     ? Number(mainBudgetRow.amount)
     : items.filter(item => item.item_name !== 'Set Budget').reduce((total, item) => total + (Number(item.amount) || 0), 0);
 
+  // What was spent in the current calendar month, in total and per category (category names are
+  // lower-cased so "Groceries" and "groceries" count together). The server sends dates as UTC
+  // midnight, so the same time-zone correction as parseDate is applied, or the 1st of the month
+  // could land in the previous one.
+  const now = new Date();
+  const spentThisMonthByCategory = {};
+  let spentThisMonth = 0;
+  transactions.forEach((transaction) => {
+    const day = new Date(transaction.date);
+    day.setMinutes(day.getMinutes() + day.getTimezoneOffset());
+    if (day.getFullYear() === now.getFullYear() && day.getMonth() === now.getMonth()) {
+      const spent = parseFloat(transaction.amount) || 0;
+      const key = (transaction.category || '').trim().toLowerCase();
+      spentThisMonth += spent;
+      spentThisMonthByCategory[key] = (spentThisMonthByCategory[key] || 0) + spent;
+    }
+  });
+
   // BALANCE
   const [cashOnHand, setCashOnHand] = useState(0);
   const [bankAccountBalance , setBankAccountBalance] = useState(0);
@@ -293,6 +311,8 @@ function App() {
         setEditAmount={setEditAmount}
         totalBudgetAmount={totalBudgetAmount}
         monthlyBudget={monthlyBudget}
+        spentThisMonth={spentThisMonth}
+        spentThisMonthByCategory={spentThisMonthByCategory}
         cashOnHand={cashOnHand}
         setCashOnHand={setCashOnHand}
         bankAccountBalance={bankAccountBalance}
@@ -374,7 +394,7 @@ function AppContent(props) {
     budget, setBudget, addedInvestments, setAddedInvestments, totalAmount, setTotalAmount,
     items, setItems, name, setName, amount, setAmount, newBudget, setNewBudget,
     error, setError, editingIndex, setEditingIndex, editAmount, setEditAmount,
-    totalBudgetAmount, monthlyBudget, cashOnHand, setCashOnHand, bankAccountBalance, setBankAccountBalance,
+    totalBudgetAmount, monthlyBudget, spentThisMonth, spentThisMonthByCategory, cashOnHand, setCashOnHand, bankAccountBalance, setBankAccountBalance,
     savings, setSavings, total, setTotal, totalBalance, balanceId, setBalanceId,
     balances, setBalances, editIndex, setEditIndex, editBalance, setEditBalance,
     balanceError, setBalanceError, goalAmount, setGoalAmount, currentAmount, setCurrentAmount,
@@ -465,6 +485,7 @@ function AppContent(props) {
                 goalsProgress={goalsProgress} setGoalsProgress={setGoalsProgress}
                 totalBudgetAmount={totalBudgetAmount}
                 monthlyBudget={monthlyBudget}
+                spentThisMonth={spentThisMonth}
                 cashOnHand={cashOnHand}
                 bankAccountBalance={bankAccountBalance}
                 savings={savings}
@@ -494,6 +515,10 @@ function AppContent(props) {
                 editAmount={editAmount} setEditAmount={setEditAmount}
                 date={date} setDate={setDate}
                 totalBudgetAmount={totalBudgetAmount}
+                monthlyBudget={monthlyBudget}
+                setTransactions={setTransactions}
+                spentThisMonth={spentThisMonth}
+                spentThisMonthByCategory={spentThisMonthByCategory}
                 parseDate={parseDate}
               />} />
               <Route path='/balance' element={<Balance 
