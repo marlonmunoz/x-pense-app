@@ -84,6 +84,13 @@ function App() {
   const [editAmount, setEditAmount] = useState('');
   // const totalBudgetAmount = items.reduce((total, item) => total + item.amount, 0) + (isNaN(budget) ? 0 : budget);
   const totalBudgetAmount = items.reduce((total, item) => total + item.amount, 0);
+  // The monthly budget is the "Set Budget" amount (the newest one if there are several). The
+  // items under it are parts of it, so adding them on top would count the same money twice.
+  // Someone who only added items and never set a main budget gets the sum of those items instead.
+  const mainBudgetRow = [...items].reverse().find(item => item.item_name === 'Set Budget' && Number(item.amount) > 0);
+  const monthlyBudget = mainBudgetRow
+    ? Number(mainBudgetRow.amount)
+    : items.filter(item => item.item_name !== 'Set Budget').reduce((total, item) => total + (Number(item.amount) || 0), 0);
 
   // BALANCE
   const [cashOnHand, setCashOnHand] = useState(0);
@@ -285,6 +292,7 @@ function App() {
         editAmount={editAmount}
         setEditAmount={setEditAmount}
         totalBudgetAmount={totalBudgetAmount}
+        monthlyBudget={monthlyBudget}
         cashOnHand={cashOnHand}
         setCashOnHand={setCashOnHand}
         bankAccountBalance={bankAccountBalance}
@@ -366,7 +374,7 @@ function AppContent(props) {
     budget, setBudget, addedInvestments, setAddedInvestments, totalAmount, setTotalAmount,
     items, setItems, name, setName, amount, setAmount, newBudget, setNewBudget,
     error, setError, editingIndex, setEditingIndex, editAmount, setEditAmount,
-    totalBudgetAmount, cashOnHand, setCashOnHand, bankAccountBalance, setBankAccountBalance,
+    totalBudgetAmount, monthlyBudget, cashOnHand, setCashOnHand, bankAccountBalance, setBankAccountBalance,
     savings, setSavings, total, setTotal, totalBalance, balanceId, setBalanceId,
     balances, setBalances, editIndex, setEditIndex, editBalance, setEditBalance,
     balanceError, setBalanceError, goalAmount, setGoalAmount, currentAmount, setCurrentAmount,
@@ -456,6 +464,10 @@ function AppContent(props) {
                 handleRemoveInvestment={handleRemoveInvestment}
                 goalsProgress={goalsProgress} setGoalsProgress={setGoalsProgress}
                 totalBudgetAmount={totalBudgetAmount}
+                monthlyBudget={monthlyBudget}
+                cashOnHand={cashOnHand}
+                bankAccountBalance={bankAccountBalance}
+                savings={savings}
                 parseDate={parseDate}
                 setItems={setItems}
                 setBalances={setBalances}

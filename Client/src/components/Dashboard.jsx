@@ -6,10 +6,10 @@ import { Chart as ChartJS, CategoryScale, LinearScale, PointElement, LineElement
 // import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend } from 'recharts'
 import { CircularProgressbar, buildStyles} from 'react-circular-progressbar'
 import AIInsightsPanel from './AIInsightsPanel';
-import { Activity, ArrowRight, ArrowUpRight, BarChart3, Bitcoin, Briefcase, ChartLine, ChartPie, CheckCircle2, ClipboardList, Coins, CreditCard, DollarSign, Flag, LayoutGrid, Minus, Pause, Pencil, Percent, PiggyBank, Play, Plus, Receipt, Save, Scale, Table, Target, Trash2, TrendingDown, TrendingUp, Wallet, X } from 'lucide-react';
+import { Activity, ArrowUpRight, BarChart3, Bitcoin, Briefcase, ChartLine, ChartPie, CheckCircle2, ClipboardList, Coins, CreditCard, DollarSign, Flag, LayoutGrid, Minus, Pause, Pencil, Percent, PiggyBank, Play, Plus, Receipt, Save, Scale, Table, Target, Trash2, TrendingDown, TrendingUp, Wallet, X } from 'lucide-react';
 ChartJS.register(CategoryScale, LinearScale, PointElement, LineElement, BarElement, Title, Tooltip, Legend, Filler, ArcElement);
 
-function Dashboard({ transactions =[], balance = 0, totalAmount, darkMode,formatCurrency, goals, setGoals, formatDate, goalsProgress, setGoalsProgress, totalBudgetAmount, parseDate, setItems, setBalances, setCashOnHand, setBankAccountBalance, setSavings, setTransactions, setAmounts, addedInvestments, setAddedInvestments }) {
+function Dashboard({ transactions =[], balance = 0, totalAmount, darkMode,formatCurrency, goals, setGoals, formatDate, goalsProgress, setGoalsProgress, totalBudgetAmount, monthlyBudget = 0, cashOnHand = 0, bankAccountBalance = 0, savings = 0, parseDate, setItems, setBalances, setCashOnHand, setBankAccountBalance, setSavings, setTransactions, setAmounts, addedInvestments, setAddedInvestments }) {
 
   const navigate = useNavigate();
   const [investments, setInvestments] = useState([]);
@@ -45,7 +45,27 @@ function Dashboard({ transactions =[], balance = 0, totalAmount, darkMode,format
   // Calculate total saved amount from all goals
   const totalGoalsSaved = goalsProgress.reduce((sum, goal) => sum + parseFloat(goal.saved || 0), 0);
   
-  const overviewTotal = totalBudgetAmount + parseFloat(totalPrice) + balance + totalGoalsSaved - totalAmount;
+  const totalGoalsTarget = goalsProgress.reduce((sum, goal) => sum + parseFloat(goal.target || 0), 0);
+  const goalsPercent = totalGoalsTarget > 0 ? Math.min((totalGoalsSaved / totalGoalsTarget) * 100, 100) : 0;
+
+  // Net worth is what you own: your accounts plus your investments.
+  //  - A budget is a plan, not money, so it is not added.
+  //  - Money saved for goals is normally already part of your savings, so it is not added again.
+  //  - Spending is not subtracted: your balance is the amount you have left after spending it.
+  const netWorth = balance + parseFloat(totalPrice);
+
+  // What was spent in the current calendar month. The server sends dates as UTC midnight, so the
+  // same time-zone correction as parseDate is applied, or the 1st could land in the previous month.
+  const todayDate = new Date();
+  const spentThisMonth = transactions.reduce((sum, transaction) => {
+    const day = new Date(transaction.date);
+    day.setMinutes(day.getMinutes() + day.getTimezoneOffset());
+    const isThisMonth = day.getFullYear() === todayDate.getFullYear() && day.getMonth() === todayDate.getMonth();
+    return isThisMonth ? sum + parseFloat(transaction.amount) : sum;
+  }, 0);
+  const hasMonthlyBudget = monthlyBudget > 0;
+  const leftToSpend = monthlyBudget - spentThisMonth;
+  const budgetUsedPercent = hasMonthlyBudget ? Math.min((spentThisMonth / monthlyBudget) * 100, 100) : 0;
   
   // Enhanced data processing for interactive charts
   const filterTransactionsByTimeRange = (transactions, range) => {
@@ -441,26 +461,20 @@ function Dashboard({ transactions =[], balance = 0, totalAmount, darkMode,format
 
   const options = generateChartOptions();
   
-  // Overview data for interactive visualization
+  // The overview chart shows where your money is. These slices add up to the Net Worth.
+  const overviewSlices = [
+    { name: 'Cash on hand', value: cashOnHand, rgb: '23, 162, 184' },
+    { name: 'Bank account', value: bankAccountBalance, rgb: '0, 123, 255' },
+    { name: 'Savings', value: savings, rgb: '40, 167, 69' },
+    { name: 'Investments', value: parseFloat(totalPrice) || 0, rgb: '108, 117, 125' },
+  ];
   const overviewData = {
-    labels: ['Budget', 'Balance', 'Goals Saved', 'Investments', 'X-penses'],
+    labels: overviewSlices.map(slice => slice.name),
     datasets: [{
-      label: 'Financial Overview ($)',
-      data: [totalBudgetAmount, balance, totalGoalsSaved, totalPrice, totalAmount],
-      backgroundColor: [
-        'rgba(40, 167, 69, 0.8)',   // Green for Budget
-        'rgba(23, 162, 184, 0.8)',  // Teal for Balance  
-        'rgba(255, 193, 7, 0.8)',   // Yellow for Goals
-        'rgba(108, 117, 125, 0.8)', // Gray for Investments
-        'rgba(220, 53, 69, 0.8)'    // Red for Expenses
-      ],
-      borderColor: [
-        'rgba(40, 167, 69, 1)',
-        'rgba(23, 162, 184, 1)', 
-        'rgba(255, 193, 7, 1)',
-        'rgba(108, 117, 125, 1)',
-        'rgba(220, 53, 69, 1)'
-      ],
+      label: 'Where your money is ($)',
+      data: overviewSlices.map(slice => slice.value),
+      backgroundColor: overviewSlices.map(slice => `rgba(${slice.rgb}, 0.8)`),
+      borderColor: overviewSlices.map(slice => `rgba(${slice.rgb}, 1)`),
       borderWidth: 2,
       hoverOffset: 10
     }]
@@ -496,8 +510,7 @@ function Dashboard({ transactions =[], balance = 0, totalAmount, darkMode,format
         cornerRadius: 8,
         callbacks: {
           label: function(context) {
-            const total = overviewTotal;
-            const percentage = total !== 0 ? ((context.raw / Math.abs(total)) * 100).toFixed(1) : '0.0';
+            const percentage = netWorth > 0 ? ((context.raw / netWorth) * 100).toFixed(1) : '0.0';
             return `${context.label}: $${context.raw.toFixed(2)} (${percentage}%)`;
           }
         }
@@ -505,9 +518,7 @@ function Dashboard({ transactions =[], balance = 0, totalAmount, darkMode,format
     },
     onClick: (event, elements) => {
       if (elements.length > 0) {
-        const elementIndex = elements[0].index;
-        const labels = ['Budget', 'Balance', 'Goals Saved', 'Investments', 'X-penses'];
-        setSelectedOverviewItem(labels[elementIndex]);
+        setSelectedOverviewItem(overviewSlices[elements[0].index].name);
       }
     }
   };
@@ -515,12 +526,15 @@ function Dashboard({ transactions =[], balance = 0, totalAmount, darkMode,format
   // Function to get color for overview items
   const getOverviewItemColor = (itemName) => {
     const colors = {
-      'Budget': '#28a745',
-      'Balance': '#17a2b8', 
-      'X-penses': '#dc3545',
-      'Goals (saved)': '#ffc107',
+      'Balance': '#17a2b8',
       'Investments': '#6c757d',
-      'Overview Total': darkMode ? '#ffffff' : '#000000'
+      'Net Worth': darkMode ? '#ffffff' : '#000000',
+      'Monthly Budget': '#28a745',
+      'Spent This Month': '#dc3545',
+      'Goals Saved': '#ffc107',
+      'Cash on hand': '#17a2b8',
+      'Bank account': '#007bff',
+      'Savings': '#28a745'
     };
     return colors[itemName] || (darkMode ? '#ffffff' : '#000000');
   };
@@ -528,12 +542,15 @@ function Dashboard({ transactions =[], balance = 0, totalAmount, darkMode,format
   // Function to get icon for overview items
   const getOverviewItemIcon = (itemName) => {
     const icons = {
-      'Budget': <PiggyBank size="1em" />,
       'Balance': <CreditCard size="1em" />,
-      'X-penses': <Receipt size="1em" />,
-      'Goals (saved)': <Target size="1em" />,
       'Investments': <TrendingUp size="1em" />,
-      'Overview Total': <BarChart3 size="1em" />
+      'Net Worth': <Scale size="1em" />,
+      'Monthly Budget': <PiggyBank size="1em" />,
+      'Spent This Month': <Receipt size="1em" />,
+      'Goals Saved': <Target size="1em" />,
+      'Cash on hand': <Coins size="1em" />,
+      'Bank account': <CreditCard size="1em" />,
+      'Savings': <PiggyBank size="1em" />
     };
     return icons[itemName] || <ClipboardList size="1em" />;
   };
@@ -815,7 +832,7 @@ function Dashboard({ transactions =[], balance = 0, totalAmount, darkMode,format
             <AIInsightsPanel
               transactions={transactions}
               balance={balance}
-              budget={totalBudgetAmount}
+              budget={monthlyBudget}
               goals={goalsProgress}
               investments={addedInvestments}
               darkMode={darkMode}
@@ -1812,7 +1829,11 @@ function Dashboard({ transactions =[], balance = 0, totalAmount, darkMode,format
                             <Doughnut data={overviewData} options={overviewChartOptions} />
                             {selectedOverviewItem && (
                                 <div className={`alert ${darkMode ? 'alert-dark' : 'alert-light'} mt-2`} style={{border: `2px solid ${getOverviewItemColor(selectedOverviewItem)}`}}>
-                                    <strong>{getOverviewItemIcon(selectedOverviewItem)} Selected: {selectedOverviewItem}</strong>
+                                    <strong>
+                                        {getOverviewItemIcon(selectedOverviewItem)} Selected: {selectedOverviewItem}
+                                        {overviewSlices.some(slice => slice.name === selectedOverviewItem) &&
+                                            ` (${formatCurrency(overviewSlices.find(slice => slice.name === selectedOverviewItem).value)})`}
+                                    </strong>
                                     <br />
                                     <small>Click on different segments to explore each category!</small>
                                 </div>
@@ -1823,12 +1844,12 @@ function Dashboard({ transactions =[], balance = 0, totalAmount, darkMode,format
                     {/* Enhanced Overview Table */}
                     <div className="row">
                         {[
-                            { name: 'Budget', value: totalBudgetAmount, trend: 'up' },
-                            { name: 'Balance', value: balance, trend: 'stable' },
-                            { name: 'X-penses', value: totalAmount, trend: 'down' },
-                            { name: 'Goals (saved)', value: totalGoalsSaved, trend: 'up' },
-                            { name: 'Investments', value: totalPrice, trend: 'up' },
-                            { name: 'Overview Total', value: overviewTotal, trend: overviewTotal > 0 ? 'up' : 'down' }
+                            { name: 'Balance', value: balance, note: 'All your accounts added up' },
+                            { name: 'Investments', value: totalPrice, note: 'Your crypto holdings' },
+                            { name: 'Net Worth', value: netWorth, note: 'Balance + Investments' },
+                            { name: 'Monthly Budget', value: monthlyBudget, note: hasMonthlyBudget ? 'Set on the Budget page' : 'Not set yet. Add it on the Budget page' },
+                            { name: 'Spent This Month', value: spentThisMonth, note: `All time: ${formatCurrency(totalAmount)}`, progress: hasMonthlyBudget ? budgetUsedPercent : undefined },
+                            { name: 'Goals Saved', value: totalGoalsSaved, note: totalGoalsTarget > 0 ? `${goalsPercent.toFixed(0)}% of ${formatCurrency(totalGoalsTarget)} in goals` : 'No goals yet', progress: totalGoalsTarget > 0 ? goalsPercent : undefined }
                         ].map((item, index) => (
                             <div key={index} className="col-md-6 col-xl-4 mb-3">
                                 <div 
@@ -1863,8 +1884,8 @@ function Dashboard({ transactions =[], balance = 0, totalAmount, darkMode,format
                                                 <h4 className="mb-1" style={{color: getOverviewItemColor(item.name)}}>
                                                     {formatCurrency(item.value)}
                                                 </h4>
-                                                <small className={`text-${item.trend === 'up' ? 'success' : item.trend === 'down' ? 'danger' : 'muted'}`}>
-                                                    {item.trend === 'up' ? <><TrendingUp size={14} /> Positive</> : item.trend === 'down' ? <><TrendingDown size={14} /> Negative</> : <><ArrowRight size={14} /> Stable</>}
+                                                <small className={`text-${darkMode ? 'light' : 'muted'}`} style={{ opacity: 0.8 }}>
+                                                    {item.note}
                                                 </small>
                                             </div>
                                             <div className="text-end">
@@ -1884,30 +1905,32 @@ function Dashboard({ transactions =[], balance = 0, totalAmount, darkMode,format
                                             </div>
                                         </div>
                                         
-                                        {/* Progress Bar for Visual Representation */}
-                                        <div className="mt-2">
-                                            <div className="progress" style={{height: '4px'}}>
-                                                <div 
-                                                    className="progress-bar"
-                                                    style={{
-                                                        width: `${Math.min(Math.abs(item.value) / Math.max(totalBudgetAmount, balance, totalAmount, totalPrice, totalGoalsSaved) * 100, 100)}%`,
-                                                        backgroundColor: getOverviewItemColor(item.name),
-                                                        transition: overviewAnimations ? 'width 1s ease' : 'none'
-                                                    }}
-                                                ></div>
+                                        {/* Progress bar, only where it means something: budget used, goals reached */}
+                                        {item.progress !== undefined && (
+                                            <div className="mt-2">
+                                                <div className="progress" style={{height: '4px'}}>
+                                                    <div 
+                                                        className="progress-bar"
+                                                        style={{
+                                                            width: `${item.progress}%`,
+                                                            backgroundColor: getOverviewItemColor(item.name),
+                                                            transition: overviewAnimations ? 'width 1s ease' : 'none'
+                                                        }}
+                                                    ></div>
+                                                </div>
                                             </div>
-                                        </div>
+                                        )}
                                         
                                         {selectedOverviewItem === item.name && (
                                             <div className="mt-2 p-2 rounded" style={{backgroundColor: `${getOverviewItemColor(item.name)}10`}}>
                                                 <small>
                                                     <strong>Details:</strong><br />
-                                                    {item.name === 'Budget' && 'Total budget allocated across all categories'}
-                                                    {item.name === 'Balance' && 'Current available balance in accounts'}
-                                                    {item.name === 'X-penses' && 'Total expenses recorded in transactions'}
-                                                    {item.name === 'Goals (saved)' && 'Amount saved towards financial goals'}
-                                                    {item.name === 'Investments' && 'Total value of crypto investments'}
-                                                    {item.name === 'Overview Total' && 'Net financial position calculation'}
+                                                    {item.name === 'Balance' && 'Cash, bank and savings from every account on the Balance page'}
+                                                    {item.name === 'Investments' && 'Total value of your crypto investments'}
+                                                    {item.name === 'Net Worth' && 'What you own: your balance plus your investments. Budgets and goals are plans, so they are not added'}
+                                                    {item.name === 'Monthly Budget' && 'How much you plan to spend each month'}
+                                                    {item.name === 'Spent This Month' && 'X-penses dated in the current calendar month'}
+                                                    {item.name === 'Goals Saved' && 'Money set aside for your goals. It is normally part of your savings, so it is not added to Net Worth'}
                                                 </small>
                                             </div>
                                         )}
@@ -1921,21 +1944,27 @@ function Dashboard({ transactions =[], balance = 0, totalAmount, darkMode,format
                     <div className={`summary-strip mt-3 p-3 rounded ${darkMode ? '' : 'bg-light'}`}>
                         <div className="row text-center">
                             <div className="col-md-3">
-                                <strong style={{color: '#28a745'}}><Wallet size={16} className="icon-gap" />Total Assets</strong><br />
-                                <span style={{color: '#28a745'}}>{formatCurrency(totalBudgetAmount + balance + totalGoalsSaved + totalPrice)}</span>
-                            </div>
-                            <div className="col-md-3">
-                                <strong style={{color: '#dc3545'}}><Receipt size={16} className="icon-gap" />Total Spent</strong><br />
-                                <span style={{color: '#dc3545'}}>{formatCurrency(totalAmount)}</span>
-                            </div>
-                            <div className="col-md-3">
                                 <strong style={{color: '#17a2b8'}}><Scale size={16} className="icon-gap" />Net Worth</strong><br />
-                                <span style={{color: overviewTotal >= 0 ? '#28a745' : '#dc3545'}}>{formatCurrency(overviewTotal)}</span>
+                                <span style={{color: netWorth >= 0 ? '#28a745' : '#dc3545'}}>{formatCurrency(netWorth)}</span>
                             </div>
                             <div className="col-md-3">
-                                <strong style={{color: '#ffc107'}}><Percent size={16} className="icon-gap" />Savings Rate</strong><br />
+                                <strong style={{color: '#dc3545'}}><Receipt size={16} className="icon-gap" />Spent This Month</strong><br />
+                                <span style={{color: '#dc3545'}}>{formatCurrency(spentThisMonth)}</span>
+                            </div>
+                            <div className="col-md-3">
+                                <strong style={{color: '#28a745'}}><Wallet size={16} className="icon-gap" />Left to Spend</strong><br />
+                                {hasMonthlyBudget ? (
+                                    <span style={{color: leftToSpend >= 0 ? '#28a745' : '#dc3545'}}>
+                                        {formatCurrency(leftToSpend)}{leftToSpend < 0 && ' (over budget)'}
+                                    </span>
+                                ) : (
+                                    <span style={{color: '#adb5bd'}}>Set a budget first</span>
+                                )}
+                            </div>
+                            <div className="col-md-3">
+                                <strong style={{color: '#ffc107'}}><Percent size={16} className="icon-gap" />Goals Progress</strong><br />
                                 <span style={{color: '#ffc107'}}>
-                                    {totalBudgetAmount > 0 ? ((totalGoalsSaved / totalBudgetAmount) * 100).toFixed(1) : '0.0'}%
+                                    {totalGoalsTarget > 0 ? `${goalsPercent.toFixed(1)}%` : 'No goals yet'}
                                 </span>
                             </div>
                         </div>
