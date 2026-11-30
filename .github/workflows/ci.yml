@@ -1,0 +1,58 @@
+name: CI
+
+# Runs on every push to main and on every pull request, and once a week (Monday, 8am Eastern)
+# so a newly published vulnerability in a dependency shows up even when nobody pushed anything.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: '0 13 * * 1'
+  workflow_dispatch:
+
+# The jobs only read the code. They cannot change the repository or see any of your secrets.
+permissions:
+  contents: read
+
+jobs:
+  server:
+    name: Server tests and audit
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: Server
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: Server/requirements.txt
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Run the API tests
+        run: python -m unittest testing_scripts.test_app -v
+      - name: Audit Python dependencies for known vulnerabilities
+        run: |
+          pip install pip-audit
+          pip-audit -r requirements.txt --no-deps --disable-pip
+
+  client:
+    name: Client build and audit
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: Client
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: Client/package-lock.json
+      - name: Install dependencies
+        run: npm ci
+      - name: Build
+        run: npm run build
+      - name: Audit npm dependencies for known vulnerabilities
+        run: npm audit
