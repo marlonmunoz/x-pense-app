@@ -115,6 +115,10 @@ pip install -r requirements.txt
 ```
 python app.py
 ```
+4. (Optional) Run the automated tests, still from the `Server` directory. They use a temporary database and never touch your real data or keys:
+```
+python -m unittest testing_scripts.test_app -v
+```
 
 ### CLIENT - Frontend Activation
 1. Navigate to the `Client` directory:
