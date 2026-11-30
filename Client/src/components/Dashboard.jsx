@@ -133,12 +133,10 @@ function Dashboard({ transactions =[], balance = 0, totalAmount, darkMode,format
             id: balance.id // Ensure each balance has an id
           }));
           setBalances(fetchedBalances);
-          if (fetchedBalances.length > 0) {
-            const firstBalance = fetchedBalances[0];
-            setCashOnHand(firstBalance.cash_on_hand);
-            setBankAccountBalance(firstBalance.bank_account_balance);
-            setSavings(firstBalance.savings);
-          }
+          // Every account counts (the Balance page adds them all up), not just the first one.
+          setCashOnHand(fetchedBalances.reduce((sum, b) => sum + b.cash_on_hand, 0));
+          setBankAccountBalance(fetchedBalances.reduce((sum, b) => sum + b.bank_account_balance, 0));
+          setSavings(fetchedBalances.reduce((sum, b) => sum + b.savings, 0));
         } else if (response.data && typeof response.data === 'object') {
           const balance = {
             ...response.data,

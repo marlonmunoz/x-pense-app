@@ -760,14 +760,18 @@ def build_finance_summary(user_id):
 
     finished = [by_month[m]['total_spent'] for m in months[:-1] if by_month[m]['total_spent'] > 0]
 
-    balance = Balance.query.filter_by(user_id=user_id).order_by(Balance.id).first()
+    # Everything in the Balance page is added up, so the AI sees the same totals the person does.
+    accounts = Balance.query.filter_by(user_id=user_id).all()
     balance_info = None
-    if balance:
+    if accounts:
+        cash = sum(a.cash_on_hand for a in accounts)
+        bank = sum(a.bank_account_balance for a in accounts)
+        savings = sum(a.savings for a in accounts)
         balance_info = {
-            'cash_on_hand': balance.cash_on_hand,
-            'bank_account_balance': balance.bank_account_balance,
-            'savings': balance.savings,
-            'total': round(balance.cash_on_hand + balance.bank_account_balance + balance.savings, 2),
+            'cash_on_hand': round(cash, 2),
+            'bank_account_balance': round(bank, 2),
+            'savings': round(savings, 2),
+            'total': round(cash + bank + savings, 2),
         }
 
     budget_total, budget_items = (db.session.query(db.func.coalesce(db.func.sum(Budget.amount), 0),
@@ -927,14 +931,15 @@ def delete_budget(id):
 
 
 # BALANCE =====================================================================>>>>>>>
-# GET
+# GET: every account this person added, oldest first. The Balance page lets people add several and
+# adds them up, so answering with only the first one made the others vanish after a refresh.
+# A new account has none yet, which is not an error: the answer is an empty list.
+# ("/balances" is the same thing under its older name.)
 @app.route('/balance', methods=['GET'])
-def get_balance():
-    balance = Balance.query.filter_by(user_id=g.user.id).order_by(Balance.id).first()
-    if balance:
-        return jsonify(balance.to_dict())
-    # A new account has no balance yet. That is not an error, so answer with an empty list.
-    return jsonify([])
+@app.route('/balances', methods=['GET'])
+def get_balances():
+    balances = Balance.query.filter_by(user_id=g.user.id).order_by(Balance.id).all()
+    return jsonify([balance.to_dict() for balance in balances])
     
 # POST
 @app.route('/balance', methods=['POST'])
@@ -976,12 +981,6 @@ def delete_balance(id):
     db.session.commit()
     return jsonify({'message': 'Balance deleted successfully'}), 200
 
-# GET all balances
-@app.route('/balances', methods=['GET'])
-def get_balances():
-    balances = Balance.query.filter_by(user_id=g.user.id).order_by(Balance.id).all()
-    return jsonify([balance.to_dict() for balance in balances])
-    
     
     
 # TRANSACTIONS ================================================================>>>>>>>

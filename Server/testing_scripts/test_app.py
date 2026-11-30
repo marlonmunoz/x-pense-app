@@ -332,8 +332,9 @@ class AccessControlTests(ApiTestCase):
 class DataTests(ApiTestCase):
     def setUp(self):
         super().setUp()
-        token, _ = self.signup()
+        token, user = self.signup()
         self.headers = self.auth(token)
+        self.user_id = user['id']
 
     def test_goal_lifecycle(self):
         created = self.client.post('/goals', json={'name': ' Trip ', 'target': 500.4, 'saved': 50}, headers=self.headers)
@@ -397,6 +398,35 @@ class DataTests(ApiTestCase):
             'name': 'BTC', 'pricePerUnit': 100, 'amount': 2, 'totalPrice': 200})
         self.assertEqual(investment.status_code, 201)
         self.assertEqual(len(self.client.get('/investments', headers=self.headers).get_json()), 1)
+
+    def add_balance_account(self, cash, bank, savings):
+        response = self.client.post('/balance', headers=self.headers, json={
+            'cash_on_hand': cash, 'bank_account_balance': bank, 'savings': savings})
+        self.assertEqual(response.status_code, 201)
+
+    def test_every_balance_account_comes_back_after_a_refresh(self):
+        # The Balance page lets people add several accounts and adds them up. The list used to hold
+        # only the first one, so the others vanished on the next page load.
+        self.assertEqual(self.client.get('/balance', headers=self.headers).get_json(), [])
+        self.add_balance_account(10, 20, 30)
+        self.add_balance_account(1, 2, 3)
+        for path in ('/balance', '/balances'):
+            with self.subTest(path):
+                accounts = self.client.get(path, headers=self.headers).get_json()
+                self.assertEqual([a['cash_on_hand'] for a in accounts], [10, 1])
+        other_token, _ = self.signup()
+        self.assertEqual(self.client.get('/balance', headers=self.auth(other_token)).get_json(), [])
+
+    def test_the_ai_summary_adds_up_all_balance_accounts(self):
+        self.assertIsNone(self.summary()['balance'])
+        self.add_balance_account(10, 20, 30)
+        self.add_balance_account(1, 2, 3)
+        self.assertEqual(self.summary()['balance'], {
+            'cash_on_hand': 11, 'bank_account_balance': 22, 'savings': 33, 'total': 66})
+
+    def summary(self):
+        with flask_app.app_context():
+            return app_module.build_finance_summary(self.user_id)
 
     def test_a_body_that_is_not_a_json_object_is_a_clean_400(self):
         response = self.client.post('/goals', data='this is not json', content_type='application/json', headers=self.headers)
